@@ -62,6 +62,7 @@ parser.add_argument("--halt-at-address", help="An optional instruction address a
 parser.add_argument("--tlb-iface", help="Whether to put TLBs in the core's memory interface (1) or place them between the interface and L1 (0, default).")
 parser.add_argument("--snapshot", help="vanadis snapshot. save or load or nothing")
 parser.add_argument("--snapshotdir", help="vanadis snapshot directory")
+parser.add_argument("--snapshotindex", help="vanadis snapshot index to load from. Default is 0.")
 args = parser.parse_args()
 
 
@@ -112,6 +113,7 @@ l1_debug=0
 dbgAddr="0"
 stopDbg="0"
 snapshotDir = "" if args.snapshotdir == None else args.snapshotdir
+snapshotIndex = 0 if args.snapshotindex == None else int(args.snapshotindex)
 snapshot = ""
 if args.snapshot == "save":
     snapshot = "save"
@@ -210,6 +212,7 @@ osParams = {
     "physMemSize" : physMemSize,
     "useMMU" : True,
     "snapshotDir" : snapshotDir,
+    "snapshotIndex" : snapshotIndex,
     "snapshot" : snapshot
 }
 
@@ -236,6 +239,7 @@ osl1cacheParams = {
     "debug" : mh_debug,
     "debug_level" : mh_debug_level,
     "snapshotDir" : snapshotDir,
+    "snapshotIndex" : snapshotIndex,
     "snapshot" : snapshot,
 }
 
@@ -265,6 +269,7 @@ dirCtrlParams = {
       "addr_range_start" : "0x0",
       "addr_range_end" : "0xFFFFFFFF",
       "snapshotDir" : snapshotDir,
+      "snapshotIndex" : snapshotIndex,
       "snapshot" : snapshot,
 }
 
@@ -283,6 +288,7 @@ memCtrlParams = {
       "debug_level" : 10, #mh_debug_level,
       "debug" : 1, #mh_debug,
       "snapshotDir" : snapshotDir,
+      "snapshotIndex" : snapshotIndex,
       "snapshot" : snapshot
 }
 if snapshot == "save":
@@ -343,6 +349,7 @@ cpuParams = {
     "stop_verbose_when_retire_address": stopDbg,
     "print_rob" : False,
     "snapshotDir" : snapshotDir,
+    "snapshotIndex" : snapshotIndex,
     "snapshot" : snapshot
 }
 
@@ -365,6 +372,7 @@ l1dcacheParams = {
     "debug" : l1_debug | mh_debug,
     "debug_level" : mh_debug_level,
     "snapshotDir" : snapshotDir,
+    "snapshotIndex" : snapshotIndex,
     "snapshot" : snapshot,
 }
 
@@ -382,6 +390,7 @@ l1icacheParams = {
     "debug" : l1_debug | mh_debug,
     "debug_level" : mh_debug_level,
     "snapshotDir" : snapshotDir,
+    "snapshotIndex" : snapshotIndex,
     "snapshot" : snapshot,
 }
 
@@ -397,6 +406,7 @@ l2cacheParams = {
     "debug" : mh_debug,
     "debug_level" : mh_debug_level,
     "snapshotDir" : snapshotDir,
+    "snapshotIndex" : snapshotIndex,
     "snapshot" : snapshot,
 }
 busParams = {
@@ -658,4 +668,3 @@ for cpu in range(num_cpus):
     # connect cpu L2 to router
     link_l2cache_2_rtr = sst.Link(prefix + ".link_l2cache_2_rtr")
     link_l2cache_2_rtr.connect( l2cache, (comp_chiprtr, "port" + str(cpu), "1ns") )
-
