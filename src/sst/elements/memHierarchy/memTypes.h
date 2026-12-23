@@ -83,6 +83,8 @@ enum class MemEventType { Cache, Move, Custom };                    // For parsi
     X(ForwardFlush,     AckFlush,       Request,    ForwardRequest, 0, 0,   Cache)   /* Forwarded request to flush an entire cache */\
     X(AckFlush,         NULLCMD,        Response,   Ack,            0, 0,   Cache)   /* Acknowledge that cache is flushed */\
     X(UnblockFlush,     NULLCMD,        Response,   Ack,            0, 0,   Cache)   /* Confirm that flush is complete and it is safe to unblock cache */\
+    X(ForwardSnapshot,  AckSnapshot,    Request,    ForwardRequest, 0, 0,   Cache)   /* Forwarded request to snapshot an entire cache subtree */\
+    X(AckSnapshot,      NULLCMD,        Response,   Ack,            0, 0,   Cache)   /* Acknowledge that subtree snapshot is complete */\
     /* Others */\
     X(NACK,             NULLCMD,        Response,   Ack,            1, 0,   Cache)   /* NACK response to a message */\
     X(AckInv,           NULLCMD,        Response,   Ack,            1, 0,   Cache)   /* Acknowledgement response to an invalidation request */\
