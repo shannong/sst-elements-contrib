@@ -512,7 +512,11 @@ int CoherenceController::broadcastMemEventToSources(Command cmd, MemEvent* metad
     std::set<MemLinkBase::EndpointInfo>* sources = link_up_->getSources();
     for (auto it = sources->begin(); it != sources->end(); it++) {
         MemEvent* event = new MemEvent(cachename_, cmd);
-        if (metadata) event->copyMetadata(metadata);
+        if (metadata) {
+            event->copyMetadata(metadata);
+            event->setAddr(metadata->getAddr());
+            event->setBaseAddr(metadata->getBaseAddr());
+        }
         event->setSrc(cachename_);
         event->setDst(it->name);
         forwardByDestination(event, ts);
@@ -527,7 +531,11 @@ int CoherenceController::broadcastMemEventToPeers(Command cmd, MemEvent* metadat
         if (it->name == cachename_) continue;
 
         MemEvent* event = new MemEvent(cachename_, cmd);
-        if (metadata) event->copyMetadata(metadata);
+        if (metadata) {
+            event->copyMetadata(metadata);
+            event->setAddr(metadata->getAddr());
+            event->setBaseAddr(metadata->getBaseAddr());
+        }
         event->setSrc(cachename_);
         event->setDst(it->name);
         forwardByDestination(event, ts);
