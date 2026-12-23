@@ -14,6 +14,7 @@
 // distribution.
 
 #include <sst_config.h>
+#include <sys/stat.h>
 #include <vector>
 #include "coherencemgr/MESI_Private_Noninclusive.h"
 
@@ -151,8 +152,10 @@ MESIPrivNoninclusive::MESIPrivNoninclusive(SST::ComponentId_t id, Params& params
     stat_event_sent_[(int)Command::FlushLineInv]  = registerStatistic<uint64_t>("eventSent_FlushLineInv");
     stat_event_sent_[(int)Command::FlushAll]      = registerStatistic<uint64_t>("eventSent_FlushAll");
     stat_event_sent_[(int)Command::FlushAllResp]  = registerStatistic<uint64_t>("eventSent_FlushAllResp");
+    stat_event_sent_[(int)Command::ForwardSnapshot] = registerStatistic<uint64_t>("eventSent_ForwardSnapshot");
     stat_event_sent_[(int)Command::ForwardFlush]  = registerStatistic<uint64_t>("eventSent_ForwardFlush");
     stat_event_sent_[(int)Command::UnblockFlush]  = registerStatistic<uint64_t>("eventSent_UnblockFlush");
+    stat_event_sent_[(int)Command::AckSnapshot]   = registerStatistic<uint64_t>("eventSent_AckSnapshot");
     stat_event_sent_[(int)Command::AckFlush]      = registerStatistic<uint64_t>("eventSent_AckFlush");
     stat_event_sent_[(int)Command::FetchResp]     = registerStatistic<uint64_t>("eventSent_FetchResp");
     stat_event_sent_[(int)Command::FetchXResp]    = registerStatistic<uint64_t>("eventSent_FetchXResp");
@@ -847,6 +850,47 @@ bool MESIPrivNoninclusive::handleForwardFlush(MemEvent * event, bool in_mshr) {
             flush_state_ = FlushState::Ready;
             break;
     } /* End switch */
+
+    return true;
+}
+
+bool MESIPrivNoninclusive::handleForwardSnapshot(MemEvent * event, bool in_mshr) {
+    event_debuginfo_.prefill(event->getID(), Command::ForwardSnapshot, "", 0, State::NP);
+
+    if (!in_mshr) {
+        MemEventStatus status = mshr_->insertFlush(event, true);
+        if (status == MemEventStatus::Reject) {
+            sendNACK(event);
+            return true;
+        }
+    }
+
+    switch (flush_state_) {
+        case FlushState::Ready:
+        {
+            int count = broadcastMemEventToSources(Command::ForwardSnapshot, event, timestamp_ + 1);
+            flush_state_ = FlushState::Forward;
+            mshr_->incrementFlushCount(count);
+            event_debuginfo_.action = "Begin";
+            break;
+        }
+        case FlushState::Forward:
+        case FlushState::Drain:
+        {
+            if (!snapshot_dir_.empty()) {
+                std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(event->getAddr());
+                mkdir(snapDir.c_str(), 0755);
+                snapshotCache(snapDir, cachename_);
+            }
+            sendResponseDown(event, 0, nullptr, false);
+            mshr_->removeFlush();
+            delete event;
+            flush_state_ = FlushState::Ready;
+            break;
+        }
+        default:
+            break;
+    }
 
     return true;
 }
@@ -2077,6 +2121,18 @@ bool MESIPrivNoninclusive::handleAckFlush(MemEvent* event, bool in_mshr) {
     return true;
 }
 
+bool MESIPrivNoninclusive::handleAckSnapshot(MemEvent* event, bool in_mshr) {
+    event_debuginfo_.prefill(event->getID(), Command::AckSnapshot, "", 0, State::NP);
+
+    mshr_->decrementFlushCount();
+    if (mshr_->getFlushCount() == 0) {
+        retry_buffer_.push_back(mshr_->getFlush());
+    }
+
+    delete event;
+    return true;
+}
+
 
 bool MESIPrivNoninclusive::handleUnblockFlush(MemEvent* event, bool in_mshr) {
     event_debuginfo_.prefill(event->getID(), Command::UnblockFlush, "", 0, State::NP);
@@ -2915,6 +2971,7 @@ std::set<Command> MESIPrivNoninclusive::getValidReceiveEvents() {
         Command::FlushLine,
         Command::FlushLineInv,
         Command::FlushAll,
+        Command::ForwardSnapshot,
         Command::ForwardFlush,
         Command::PutS,
         Command::PutE,
@@ -2930,6 +2987,7 @@ std::set<Command> MESIPrivNoninclusive::getValidReceiveEvents() {
         Command::GetXResp,
         Command::FlushLineResp,
         Command::FlushAllResp,
+        Command::AckSnapshot,
         Command::FetchResp,
         Command::FetchXResp,
         Command::AckFlush,

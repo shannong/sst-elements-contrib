@@ -14,6 +14,7 @@
 // distribution.
 
 #include <sst_config.h>
+#include <sys/stat.h>
 #include <vector>
 #include "coherencemgr/Incoherent_L1.h"
 
@@ -87,6 +88,8 @@ IncoherentL1::IncoherentL1(ComponentId_t id, Params& params, Params& owner_param
     stat_event_sent_[(int)Command::NACK] =                registerStatistic<uint64_t>("eventSent_NACK");
     stat_event_sent_[(int)Command::FlushLine] =           registerStatistic<uint64_t>("eventSent_FlushLine");
     stat_event_sent_[(int)Command::FlushLineInv] =        registerStatistic<uint64_t>("eventSent_FlushLineInv");
+    stat_event_sent_[(int)Command::ForwardSnapshot] =     registerStatistic<uint64_t>("eventSent_ForwardSnapshot");
+    stat_event_sent_[(int)Command::AckSnapshot] =         registerStatistic<uint64_t>("eventSent_AckSnapshot");
     stat_event_sent_[(int)Command::GetSResp] =            registerStatistic<uint64_t>("eventSent_GetSResp");
     stat_event_sent_[(int)Command::GetXResp] =            registerStatistic<uint64_t>("eventSent_GetXResp");
     stat_event_sent_[(int)Command::WriteResp] =           registerStatistic<uint64_t>("eventSent_WriteResp");
@@ -1114,13 +1117,34 @@ std::set<Command> IncoherentL1::getValidReceiveEvents() {
         Command::Write,
         Command::FlushLine,
         Command::FlushLineInv,
+        Command::ForwardSnapshot,
         Command::NULLCMD,
         Command::GetSResp,
         Command::GetXResp,
         Command::WriteResp,
         Command::FlushLineResp,
+        Command::AckSnapshot,
         Command::NACK };
     return cmds;
+}
+
+bool IncoherentL1::handleForwardSnapshot(MemEvent * event, bool in_mshr) {
+    if (!snapshot_dir_.empty()) {
+        std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(event->getAddr());
+        mkdir(snapDir.c_str(), 0755);
+        snapshotCache(snapDir, cachename_);
+    }
+
+    MemEvent* ack = event->makeResponse(Command::AckSnapshot);
+    forwardByDestination(ack, timestamp_ + 1);
+    delete event;
+    return true;
+}
+
+bool IncoherentL1::handleAckSnapshot(MemEvent * event, bool in_mshr) {
+    debug_->fatal(CALL_INFO, -1, "%s, Error: Received AckSnapshot in leaf incoherent L1. Event: %s. Time: %" PRIu64 "ns\n",
+            getName().c_str(), event->getVerboseString().c_str(), getCurrentSimTimeNano());
+    return false;
 }
 
 void IncoherentL1::snapshotCache(const std::string& dir, const std::string& cacheName) {
@@ -1164,4 +1188,3 @@ void IncoherentL1::serialize_order(SST::Core::Serialization::serializer& ser) {
     SST_SER(stat_hits_);
     SST_SER(stat_misses_);
 }
-

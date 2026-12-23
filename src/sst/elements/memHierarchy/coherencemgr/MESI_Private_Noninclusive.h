@@ -259,6 +259,9 @@ public:
     void hasUpperLevelCacheName(std::string cachename) override;
     std::set<Command> getValidReceiveEvents() override;
 
+    bool handleForwardSnapshot(MemEvent * event, bool in_mshr) override;
+    bool handleAckSnapshot(MemEvent * event, bool in_mshr) override;
+
     /** Status output */
     //void printStatus(Output &out);
 
@@ -340,4 +343,3 @@ private:
 
 
 #endif
-

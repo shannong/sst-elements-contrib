@@ -137,6 +137,8 @@ public:
     bool handleWrite(MemEvent * event, bool in_mshr) override;
     bool handleFlushLine(MemEvent * event, bool in_mshr) override;
     bool handleFlushLineInv(MemEvent * event, bool in_mshr) override;
+    bool handleForwardSnapshot(MemEvent * event, bool in_mshr) override;
+    bool handleAckSnapshot(MemEvent * event, bool in_mshr) override;
     bool handleNULLCMD(MemEvent * event, bool in_mshr) override;
     bool handleGetSResp(MemEvent * event, bool in_mshr) override;
     bool handleGetXResp(MemEvent * event, bool in_mshr) override;
@@ -213,4 +215,3 @@ private:
 
 
 #endif
-

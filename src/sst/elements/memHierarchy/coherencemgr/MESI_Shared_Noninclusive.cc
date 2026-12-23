@@ -14,6 +14,7 @@
 // distribution.
 
 #include <sst_config.h>
+#include <sys/stat.h>
 #include <vector>
 #include "coherencemgr/MESI_Shared_Noninclusive.h"
 
@@ -185,8 +186,10 @@ MESISharNoninclusive::MESISharNoninclusive(ComponentId_t id, Params& params, Par
     stat_event_sent_[(int)Command::FlushLine]       = registerStatistic<uint64_t>("eventSent_FlushLine");
     stat_event_sent_[(int)Command::FlushLineInv]    = registerStatistic<uint64_t>("eventSent_FlushLineInv");
     stat_event_sent_[(int)Command::FlushAll]        = registerStatistic<uint64_t>("eventSent_FlushAll");
+    stat_event_sent_[(int)Command::ForwardSnapshot] = registerStatistic<uint64_t>("eventSent_ForwardSnapshot");
     stat_event_sent_[(int)Command::ForwardFlush]    = registerStatistic<uint64_t>("eventSent_ForwardFlush");
     stat_event_sent_[(int)Command::UnblockFlush]    = registerStatistic<uint64_t>("eventSent_UnblockFlush");
+    stat_event_sent_[(int)Command::AckSnapshot]     = registerStatistic<uint64_t>("eventSent_AckSnapshot");
     stat_event_sent_[(int)Command::AckFlush]        = registerStatistic<uint64_t>("eventSent_AckFlush");
     stat_event_sent_[(int)Command::FetchResp]       = registerStatistic<uint64_t>("eventSent_FetchResp");
     stat_event_sent_[(int)Command::FetchXResp]      = registerStatistic<uint64_t>("eventSent_FetchXResp");
@@ -1103,6 +1106,88 @@ bool MESISharNoninclusive::handleForwardFlush(MemEvent* event, bool in_mshr) {
     /* Remaining case: This is a peer to the flush helper/manager and event is not from the helper/manager
     * Wait until we've handled the event from peer helper/manager before handling this event
     */
+
+    return true;
+}
+
+bool MESISharNoninclusive::handleForwardSnapshot(MemEvent* event, bool in_mshr) {
+    event_debuginfo_.prefill(event->getID(), Command::ForwardSnapshot, "", 0, State::NP);
+
+    if (!in_mshr) {
+        MemEventStatus status = mshr_->insertFlush(event, true);
+        if (status == MemEventStatus::Reject) {
+            sendNACK(event);
+            return true;
+        }
+    }
+
+    if (flush_helper_) {
+        switch (flush_state_) {
+            case FlushState::Ready:
+            {
+                int count = broadcastMemEventToSources(Command::ForwardSnapshot, event, timestamp_ + 1);
+                flush_state_ = FlushState::Forward;
+                mshr_->incrementFlushCount(count);
+                event_debuginfo_.action = "Begin";
+                break;
+            }
+            case FlushState::Forward:
+            {
+                int count = broadcastMemEventToPeers(Command::ForwardSnapshot, event, timestamp_ + 1);
+                mshr_->incrementFlushCount(count);
+
+                if (mshr_->getSize() != mshr_->getFlushSize()) {
+                    mshr_->incrementFlushCount(mshr_->getSize() - mshr_->getFlushSize());
+                    event_debuginfo_.action = "Drain";
+                    flush_state_ = FlushState::Drain;
+                    break;
+                }
+            }
+            case FlushState::Drain:
+            {
+                if (!snapshot_dir_.empty()) {
+                    std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(event->getAddr());
+                    mkdir(snapDir.c_str(), 0755);
+                    snapshotCache(snapDir, cachename_);
+                }
+                sendResponseDown(event, nullptr, false, false);
+                mshr_->removeFlush();
+                delete event;
+                flush_state_ = FlushState::Ready;
+                break;
+            }
+            default:
+                break;
+        }
+        return true;
+
+    } else if (isPeer(event->getSrc())) {
+        if (mshr_->getSize() != mshr_->getFlushSize()) {
+            mshr_->incrementFlushCount(mshr_->getSize() - mshr_->getFlushSize());
+            event_debuginfo_.action = "Drain";
+            flush_state_ = FlushState::Drain;
+        } else {
+            if (!snapshot_dir_.empty()) {
+                std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(event->getAddr());
+                mkdir(snapDir.c_str(), 0755);
+                snapshotCache(snapDir, cachename_);
+            }
+            sendResponseUp(event, nullptr, true, timestamp_);
+            mshr_->removeFlush();
+            delete event;
+            flush_state_ = FlushState::Forward;
+            if (mshr_->getFlush() != nullptr) {
+                retry_buffer_.push_back(mshr_->getFlush());
+            }
+        }
+
+    } else if (flush_state_ == FlushState::Forward) {
+        if (in_mshr) mshr_->removeFlush();
+        sendResponseDown(event, nullptr, false, false);
+        delete event;
+        flush_state_ = FlushState::Ready;
+        return true;
+    }
 
     return true;
 }
@@ -2743,6 +2828,18 @@ bool MESISharNoninclusive::handleAckFlush(MemEvent* event, bool in_mshr) {
     return true;
 }
 
+bool MESISharNoninclusive::handleAckSnapshot(MemEvent* event, bool in_mshr) {
+    event_debuginfo_.prefill(event->getID(), Command::AckSnapshot, "", 0, State::NP);
+
+    mshr_->decrementFlushCount();
+    if (mshr_->getFlushCount() == 0) {
+        retry_buffer_.push_back(mshr_->getFlush());
+    }
+
+    delete event;
+    return true;
+}
+
 
 bool MESISharNoninclusive::handleUnblockFlush(MemEvent * event, bool in_mshr) {
     event_debuginfo_.prefill(event->getID(), Command::UnblockFlush, "", 0, State::NP);
@@ -4010,6 +4107,7 @@ std::set<Command> MESISharNoninclusive::getValidReceiveEvents() {
         Command::FlushLine,
         Command::FlushLineInv,
         Command::FlushAll,
+        Command::ForwardSnapshot,
         Command::ForwardFlush,
         Command::PutS,
         Command::PutE,
@@ -4025,6 +4123,7 @@ std::set<Command> MESISharNoninclusive::getValidReceiveEvents() {
         Command::GetXResp,
         Command::FlushLineResp,
         Command::FlushAllResp,
+        Command::AckSnapshot,
         Command::FetchResp,
         Command::FetchXResp,
         Command::UnblockFlush,
