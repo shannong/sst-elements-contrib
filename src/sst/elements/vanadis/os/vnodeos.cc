@@ -385,7 +385,7 @@ int VanadisNodeOSComponent::snapshotLoad( std::string dir )
         assert( 3 == fscanf(fp,"thread: %" PRIu32 ", pid: %" PRIu32 " %s\n",&tid,&pid,str ) );
         output_->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"thread: %" PRIu32 ", pid: %" PRIu32 " %s\n",tid,pid, str);
         if ( tid == pid ) {
-            thread_map_[tid] = new OS::ProcessInfo( output_, dir, mmu_, phys_mem_mgr_, node_num_, tid, elf_map_[str], process_debug_level_, page_size_, logical_core_count_);
+            thread_map_[tid] = new OS::ProcessInfo( output_, actualDir, mmu_, phys_mem_mgr_, node_num_, tid, elf_map_[str], process_debug_level_, page_size_, logical_core_count_);
             process_map[pid] = thread_map_[tid];
         } else {
             thread_map_[tid] = new OS::ProcessInfo;
