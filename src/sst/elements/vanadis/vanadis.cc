@@ -2546,14 +2546,18 @@ VanadisCore::snapshotLoad(FILE* fp)
         if ( 0 == strcmp( str, "yes" ) ) {
 
             uint64_t startAddr;
+            uint64_t nextAddr;
             char str1[40],str2[40];
             assert( 3 == fscanf(fp,"%s %" PRIx64 " %s\n",str1,&value,str2) );
-            startAddr = value + 4;
             output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"%s %#" PRIx64 " %s\n",str1,value,str2 );
-            output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"set thread %d start address %#" PRIx64 "\n",hw_thr,startAddr);
+            startAddr = value;
 
             assert( 3 == fscanf(fp,"%s %" PRIx64 " %s\n",str1,&value,str2) );
             output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"%s %#" PRIx64 " %s\n",str1,value,str2 );
+            nextAddr = value;
+            output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,
+                "set thread %d start address %#" PRIx64 " (snapshot syscall at %#" PRIx64 ")\n",
+                hw_thr, nextAddr, startAddr);
 
             assert( 1 == fscanf(fp,"tlsPtr: %" PRIx64 "\n",&value) );
             output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"tlsPtr: %" PRIx64 "\n", value);
@@ -2577,7 +2581,7 @@ VanadisCore::snapshotLoad(FILE* fp)
             }
 
             halted_masks[hw_thr]            = false;
-            handleMisspeculate( hw_thr, startAddr );
+            handleMisspeculate( hw_thr, nextAddr );
         }
     }
 }
