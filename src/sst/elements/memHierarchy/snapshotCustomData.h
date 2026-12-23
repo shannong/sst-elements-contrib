@@ -28,11 +28,13 @@ namespace SST { namespace MemHierarchy {
  * from the Vanadis OS component into the memory hierarchy via
  * StandardMem::CustomReq.
  *
- * The L1 cache intercepts this CustomReq, saves its own state, and
- * injects a proper SnapshotAll MemEvent for the rest of the hierarchy.
+ * The request is carried through StandardMem to memHierarchy, where later
+ * stages of the snapshot protocol decide how to root and traverse the
+ * hierarchy.
  *
- * needsResponse() returns false so that StandardInterface does not
- * track this request in its outstanding-request map.
+ * needsResponse() returns true so that StandardInterface tracks this request
+ * in its outstanding-request map and the OS can observe hierarchy snapshot
+ * completion once the response path is fully wired up.
  */
 class SnapshotCustomData : public SST::Interfaces::StandardMem::CustomData {
 public:
@@ -44,7 +46,7 @@ public:
     Addr getRoutingAddress() override { return 0; }
     uint64_t getSize() override { return 0; }
     CustomData* makeResponse() override { return nullptr; }
-    bool needsResponse() override { return false; }
+    bool needsResponse() override { return true; }
 
     std::string getString() override {
         return "SnapshotCustomData(seq=" + std::to_string(seqNum_) + ")";

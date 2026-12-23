@@ -638,7 +638,6 @@ VanadisNodeOSComponent::handleIncomingSyscallEvent(SST::Event* ev) {
                     new SST::MemHierarchy::SnapshotCustomData(snapshot_count_));
                 mem_if_->send(req);
 
-                snapshot_count_++;
             } else {
                 output_->fatal(CALL_INFO, -1,
                       "Error - received an event in the OS, but cannot cast it to "
