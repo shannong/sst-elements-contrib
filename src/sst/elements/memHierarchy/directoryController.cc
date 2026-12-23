@@ -339,6 +339,7 @@ DirectoryController::DirectoryController(ComponentId_t id, Params &params) :
     stat_eventSent[(int)Command::FlushAllResp]  = registerStatistic<uint64_t>("eventSent_FlushAllResp");
     stat_eventSent[(int)Command::AckSnapshot]   = registerStatistic<uint64_t>("eventSent_AckSnapshot");
     stat_eventSent[(int)Command::UnblockFlush]  = registerStatistic<uint64_t>("eventSent_UnblockFlush");
+    stat_eventSent[(int)Command::CustomResp]    = registerStatistic<uint64_t>("eventSent_CustomResp");
     // Memory writes from directory
     stat_dirEntryReads              = registerStatistic<uint64_t>("eventSent_read_directory_entry");
     stat_dirEntryWrites             = registerStatistic<uint64_t>("eventSent_write_directory_entry");
@@ -397,14 +398,18 @@ void DirectoryController::handlePacket(SST::Event *event){
         if (cme) {
             SnapshotCustomData* snapData = dynamic_cast<SnapshotCustomData*>(cme->getCustomData());
             if (snapData) {
+                if (active_snapshot_custom_req_ != nullptr) {
+                    out.fatal(CALL_INFO, -1, "%s, Error: Received snapshot CustomReq while another snapshot request is still active. Event: %s\n",
+                            getName().c_str(), evb->getVerboseString(dlevel).c_str());
+                }
                 uint32_t seq = snapData->getSeqNum();
                 MemEvent* snap = new MemEvent(getName(), Command::SnapshotAll);
                 snap->setAddr(seq);
                 snap->setBaseAddr(seq);
                 snap->setSrc(getName());
                 snap->copyMetadata(evb);
+                active_snapshot_custom_req_ = cme;
                 eventBuffer.push_back(snap);
-                delete evb;
                 return;
             }
         }
@@ -1750,7 +1755,20 @@ bool DirectoryController::handleSnapshotAllResp(MemEvent * event, bool inMSHR) {
                 getName().c_str(), event->getVerboseString(dlevel).c_str());
     }
 
+    if (active_snapshot_custom_req_ == nullptr) {
+        out.fatal(CALL_INFO, -1, "%s, Error: Received SnapshotAllResp but no original CustomReq is active. Event: %s\n",
+                getName().c_str(), event->getVerboseString(dlevel).c_str());
+    }
+
+    MemEventBase* resp = active_snapshot_custom_req_->makeResponse();
+    resp->setSrc(getName());
+    forwardByDestination(resp, timestamp + mshrLatency);
+
+    delete active_snapshot_custom_req_;
+    active_snapshot_custom_req_ = nullptr;
+
     mshr->removeFlush();
+    delete snap_request;
     delete event;
 
     if (mshr->getFlush() != nullptr) {

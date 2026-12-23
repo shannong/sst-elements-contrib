@@ -34,6 +34,7 @@
 
 #include "sst/elements/memHierarchy/memLinkBase.h"
 #include "sst/elements/memHierarchy/memEvent.h"
+#include "sst/elements/memHierarchy/memEventCustom.h"
 #include "sst/elements/memHierarchy/util.h"
 #include "sst/elements/memHierarchy/mshr.h"
 
@@ -153,6 +154,7 @@ public:
             {"eventSent_FlushAllResp",  "Event sent: FlushAllResp", "count", 2},
             {"eventSent_AckSnapshot",   "Event sent: AckSnapshot", "count", 2},
             {"eventSent_UnblockFlush",  "Event sent: UnblockFlush", "count", 2},
+            {"eventSent_CustomResp",    "Event sent: CustomResp", "count", 4},
             {"MSHR_occupancy",          "Number of events in MSHR each cycle",  "events",       1},
             {"default_stat",            "Default statistic. If not 0 then a statistic is missing", "", 1})
 
@@ -485,6 +487,8 @@ private:
     std::map<Addr, std::map<std::string, MemEventBase::id_type> > responses;
 
     std::map<MemEventBase::id_type, Addr> dirMemAccesses;
+
+    CustomMemEvent* active_snapshot_custom_req_ = nullptr;
 
     CoherenceProtocol protocol;
     bool waitWBAck;

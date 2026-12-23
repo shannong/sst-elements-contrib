@@ -499,6 +499,18 @@ int VanadisNodeOSComponent::snapshotLoad( std::string dir )
 }
 
 void VanadisNodeOSComponent::handleIncomingMemoryCallback(StandardMem::Request* ev) {
+    if (auto* custom_resp = dynamic_cast<StandardMem::CustomResp*>(ev)) {
+        auto* snapData = dynamic_cast<SST::MemHierarchy::SnapshotCustomData*>(custom_resp->data);
+        if (snapData) {
+            output_->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,
+                "snapshot completion from memory hierarchy for seq=%" PRIu32 "\n",
+                snapData->getSeqNum());
+            snapshot_count_++;
+            delete ev;
+            return;
+        }
+    }
+
     auto lookup_result = mem_resp_map_.find(ev->getID());
 
     if ( lookup_result == mem_resp_map_.end() )  {
