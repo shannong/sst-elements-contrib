@@ -393,44 +393,12 @@ void DirectoryController::handlePacket(SST::Event *event){
             SnapshotCustomData* snapData = dynamic_cast<SnapshotCustomData*>(cme->getCustomData());
             if (snapData) {
                 uint32_t seq = snapData->getSeqNum();
-
-                if (!snapshot_dir_.empty()) {
-                    std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(seq);
-                    mkdir(snapDir.c_str(), 0755);
-                    std::string filename = snapDir + "/" + getName();
-                    FILE* fp = fopen(filename.c_str(), "w");
-                    if (!fp) {
-                        out.fatal(CALL_INFO, -1, "Failed to open directory snapshot file: %s\n", filename.c_str());
-                    }
-                    fprintf(fp, "# Directory Snapshot: %s\n", getName().c_str());
-                    size_t count = 0;
-                    for (auto& kv : directory) {
-                        if (kv.second->getState() != I) count++;
-                    }
-                    fprintf(fp, "num_entries: %zu\n", count);
-                    for (auto& kv : directory) {
-                        DirEntry* de = kv.second;
-                        if (de->getState() == I) continue;
-                        fprintf(fp, "entry: 0x%" PRIx64 " %s\n",
-                            (uint64_t)de->getBaseAddr(), StateString[de->getState()]);
-                        fprintf(fp, "owner: %s\n", de->hasOwner() ? de->getOwner().c_str() : "");
-                        std::set<std::string>* sharers = de->getSharers();
-                        fprintf(fp, "sharers: %zu", sharers->size());
-                        for (auto& shr : *sharers) {
-                            fprintf(fp, " %s", shr.c_str());
-                        }
-                        fprintf(fp, "\n");
-                    }
-                    fclose(fp);
-                }
-
-                MemEvent* forward = new MemEvent(getName(), Command::SnapshotAll);
-                forward->setAddr(seq);
-                forward->setBaseAddr(seq);
-                forward->setSrc(getName());
-                forward->setFlag(MemEventBase::F_NORESPONSE);
-                forwardByAddress(forward, timestamp + 1);
-
+                MemEvent* snap = new MemEvent(getName(), Command::SnapshotAll);
+                snap->setAddr(seq);
+                snap->setBaseAddr(seq);
+                snap->setSrc(getName());
+                snap->copyMetadata(evb);
+                eventBuffer.push_back(snap);
                 delete evb;
                 return;
             }
@@ -601,44 +569,14 @@ bool DirectoryController::processPacket(MemEvent * ev, bool replay) {
             retval = handleFlushAll(ev, replay);
             break;
         case Command::SnapshotAll:
-        {
-            if (!snapshot_dir_.empty()) {
-                std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(ev->getAddr());
-                mkdir(snapDir.c_str(), 0755);
-                std::string filename = snapDir + "/" + getName();
-                FILE* fp = fopen(filename.c_str(), "w");
-                if (!fp) {
-                    out.fatal(CALL_INFO, -1, "Failed to open directory snapshot file: %s\n", filename.c_str());
-                }
-                fprintf(fp, "# Directory Snapshot: %s\n", getName().c_str());
-                size_t count = 0;
-                for (auto& kv : directory) {
-                    if (kv.second->getState() != I) count++;
-                }
-                fprintf(fp, "num_entries: %zu\n", count);
-                for (auto& kv : directory) {
-                    DirEntry* de = kv.second;
-                    if (de->getState() == I) continue;
-                    fprintf(fp, "entry: 0x%" PRIx64 " %s\n",
-                        (uint64_t)de->getBaseAddr(), StateString[de->getState()]);
-                    fprintf(fp, "owner: %s\n", de->hasOwner() ? de->getOwner().c_str() : "");
-                    std::set<std::string>* sharers = de->getSharers();
-                    fprintf(fp, "sharers: %zu", sharers->size());
-                    for (auto& shr : *sharers) {
-                        fprintf(fp, " %s", shr.c_str());
-                    }
-                    fprintf(fp, "\n");
-                }
-                fclose(fp);
-            }
-            /* Forward to memory controller */
-            MemEvent* forward = new MemEvent(*ev);
-            forward->setSrc(getName());
-            forwardByAddress(forward, timestamp + 1);
-            delete ev;
-            retval = true;
+            retval = handleSnapshotAll(ev, replay);
             break;
-        }
+        case Command::ForwardSnapshot:
+            retval = handleForwardSnapshot(ev, replay);
+            break;
+        case Command::AckSnapshot:
+            retval = handleAckSnapshot(ev, replay);
+            break;
         case Command::FetchInv:
             retval = handleFetchInv(ev, replay);
             break;
@@ -1711,6 +1649,107 @@ bool DirectoryController::handleFlushAll(MemEvent * event, bool inMSHR) {
             break;
     }
 
+    return true;
+}
+
+bool DirectoryController::handleSnapshotAll(MemEvent * event, bool inMSHR) {
+    eventDI.prefill(event->getID(), Command::SnapshotAll, false, 0, State::NP);
+
+    if (!inMSHR) {
+        MemEventStatus status = mshr->insertFlush(event, false);
+        if (status == MemEventStatus::Reject) {
+            sendNACK(event);
+            return true;
+        } else if (status == MemEventStatus::Stall) {
+            eventDI.action = "Stall";
+            eventDI.reason = "Snapshot in progress";
+            return true;
+        }
+    }
+
+    switch (flush_state_) {
+        case FlushState::Ready:
+        {
+            std::set<MemLinkBase::EndpointInfo>* sources = linkUp_->getSources();
+            for (auto it = sources->begin(); it != sources->end(); it++) {
+                MemEvent* bcast_event = new MemEvent(getName(), Command::ForwardSnapshot);
+                bcast_event->copyMetadata(event);
+                bcast_event->setAddr(event->getAddr());
+                bcast_event->setBaseAddr(event->getBaseAddr());
+                bcast_event->setSrc(getName());
+                bcast_event->setDst(it->name);
+                forwardByDestination(bcast_event, timestamp + mshrLatency);
+            }
+            mshr->incrementFlushCount(sources->size());
+            flush_state_ = FlushState::Forward;
+            eventDI.action = "Begin";
+            break;
+        }
+        case FlushState::Forward:
+        {
+            if (!snapshot_dir_.empty()) {
+                std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(event->getAddr());
+                mkdir(snapDir.c_str(), 0755);
+                std::string filename = snapDir + "/" + getName();
+                FILE* fp = fopen(filename.c_str(), "w");
+                if (!fp) {
+                    out.fatal(CALL_INFO, -1, "Failed to open directory snapshot file: %s\n", filename.c_str());
+                }
+                fprintf(fp, "# Directory Snapshot: %s\n", getName().c_str());
+                size_t count = 0;
+                for (auto& kv : directory) {
+                    if (kv.second->getState() != I) count++;
+                }
+                fprintf(fp, "num_entries: %zu\n", count);
+                for (auto& kv : directory) {
+                    DirEntry* de = kv.second;
+                    if (de->getState() == I) continue;
+                    fprintf(fp, "entry: 0x%" PRIx64 " %s\n",
+                        (uint64_t)de->getBaseAddr(), StateString[de->getState()]);
+                    fprintf(fp, "owner: %s\n", de->hasOwner() ? de->getOwner().c_str() : "");
+                    std::set<std::string>* sharers = de->getSharers();
+                    fprintf(fp, "sharers: %zu", sharers->size());
+                    for (auto& shr : *sharers) {
+                        fprintf(fp, " %s", shr.c_str());
+                    }
+                    fprintf(fp, "\n");
+                }
+                fclose(fp);
+            }
+
+            MemEvent* forward = new MemEvent(*event);
+            forward->setSrc(getName());
+            forward->setFlag(MemEventBase::F_NORESPONSE);
+            forwardByAddress(forward, timestamp + mshrLatency);
+
+            mshr->removeFlush();
+            delete event;
+            if (mshr->getFlush() != nullptr) {
+                retryBuffer.push_back(static_cast<MemEvent*>(mshr->getFlush()));
+            }
+            flush_state_ = FlushState::Ready;
+            break;
+        }
+        default:
+            break;
+    }
+
+    return true;
+}
+
+bool DirectoryController::handleForwardSnapshot(MemEvent * event, bool inMSHR) {
+    out.fatal(CALL_INFO, -1, "%s, Error: Received unexpected ForwardSnapshot at directory. Event: %s\n",
+            getName().c_str(), event->getVerboseString(dlevel).c_str());
+    return false;
+}
+
+bool DirectoryController::handleAckSnapshot(MemEvent * event, bool inMSHR) {
+    mshr->decrementFlushCount();
+    if (mshr->getFlushCount() == 0) {
+        retryBuffer.push_back(static_cast<MemEvent*>(mshr->getFlush()));
+    }
+
+    delete event;
     return true;
 }
 

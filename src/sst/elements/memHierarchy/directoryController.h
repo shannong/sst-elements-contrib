@@ -264,12 +264,15 @@ public:
     bool handleFlushLine(MemEvent* event, bool inMSHR);
     bool handleFlushLineInv(MemEvent* event, bool inMSHR);
     bool handleFlushAll(MemEvent* event, bool inMSHR);
+    bool handleSnapshotAll(MemEvent* event, bool inMSHR);
+    bool handleForwardSnapshot(MemEvent* event, bool inMSHR);
     bool handleFetchInv(MemEvent* event, bool inMSHR);
     bool handleForceInv(MemEvent* event, bool inMSHR);
     bool handleGetSResp(MemEvent* event, bool inMSHR);
     bool handleGetXResp(MemEvent* event, bool inMSHR);
     bool handleWriteResp(MemEvent* event, bool inMSHR);
     bool handleFlushLineResp(MemEvent* event, bool inMSHR);
+    bool handleAckSnapshot(MemEvent* event, bool inMSHR);
     bool handleAckFlush(MemEvent* event, bool inMSHR);
     bool handleAckPut(MemEvent* event, bool inMSHR);
     bool handleAckInv(MemEvent* event, bool inMSHR);
