@@ -403,8 +403,8 @@ void MemController::handleEvent(SST::Event* event) {
     /* Handle SnapshotAll before address validation since it carries a
      * sequence number in the address field, not a real memory address */
     if (cmd == Command::SnapshotAll) {
+        MemEvent* ev = static_cast<MemEvent*>(meb);
         if (backing_ && !snapshot_dir_.empty()) {
-            MemEvent* ev = static_cast<MemEvent*>(meb);
             std::string actualDir = snapshot_dir_ + "/snap_" + std::to_string(ev->getAddr()) + "/";
             mkdir(actualDir.c_str(), 0755);
             std::string filename = actualDir + "memory.out";
@@ -414,6 +414,8 @@ void MemController::handleEvent(SST::Event* event) {
                 out.output("%s, WARNING: Unable to write memory snapshot to '%s'\n", getName().c_str(), filename.c_str());
             }
         }
+        MemEvent* resp = ev->makeResponse(Command::SnapshotAllResp);
+        link_->send(resp);
         delete meb;
         return;
     }

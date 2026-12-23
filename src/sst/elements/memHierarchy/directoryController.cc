@@ -304,6 +304,7 @@ DirectoryController::DirectoryController(ComponentId_t id, Params &params) :
     stat_eventRecv[(int)Command::FlushLineInv]  = registerStatistic<uint64_t>("FlushLineInv_recv");
     stat_eventRecv[(int)Command::FlushAll]      = registerStatistic<uint64_t>("FlushAll_recv");
     stat_eventRecv[(int)Command::ForwardSnapshot] = registerStatistic<uint64_t>("ForwardSnapshot_recv");
+    stat_eventRecv[(int)Command::SnapshotAllResp] = registerStatistic<uint64_t>("SnapshotAllResp_recv");
     stat_eventRecv[(int)Command::FlushLineResp] = registerStatistic<uint64_t>("FlushLineResp_recv");
     stat_noncacheRecv[(int)Command::GetS]       = registerStatistic<uint64_t>("GetS_uncache_recv");
     stat_noncacheRecv[(int)Command::Write]      = registerStatistic<uint64_t>("Write_uncache_recv");
@@ -577,6 +578,9 @@ bool DirectoryController::processPacket(MemEvent * ev, bool replay) {
             break;
         case Command::ForwardSnapshot:
             retval = handleForwardSnapshot(ev, replay);
+            break;
+        case Command::SnapshotAllResp:
+            retval = handleSnapshotAllResp(ev, replay);
             break;
         case Command::AckSnapshot:
             retval = handleAckSnapshot(ev, replay);
@@ -1723,15 +1727,7 @@ bool DirectoryController::handleSnapshotAll(MemEvent * event, bool inMSHR) {
 
             MemEvent* forward = new MemEvent(*event);
             forward->setSrc(getName());
-            forward->setFlag(MemEventBase::F_NORESPONSE);
             forwardByAddress(forward, timestamp + mshrLatency);
-
-            mshr->removeFlush();
-            delete event;
-            if (mshr->getFlush() != nullptr) {
-                retryBuffer.push_back(static_cast<MemEvent*>(mshr->getFlush()));
-            }
-            flush_state_ = FlushState::Ready;
             break;
         }
         default:
@@ -1745,6 +1741,24 @@ bool DirectoryController::handleForwardSnapshot(MemEvent * event, bool inMSHR) {
     out.fatal(CALL_INFO, -1, "%s, Error: Received unexpected ForwardSnapshot at directory. Event: %s\n",
             getName().c_str(), event->getVerboseString(dlevel).c_str());
     return false;
+}
+
+bool DirectoryController::handleSnapshotAllResp(MemEvent * event, bool inMSHR) {
+    MemEvent* snap_request = static_cast<MemEvent*>(mshr->getFlush());
+    if (snap_request == nullptr) {
+        out.fatal(CALL_INFO, -1, "%s, Error: Received SnapshotAllResp but no snapshot request is active. Event: %s\n",
+                getName().c_str(), event->getVerboseString(dlevel).c_str());
+    }
+
+    mshr->removeFlush();
+    delete event;
+
+    if (mshr->getFlush() != nullptr) {
+        retryBuffer.push_back(static_cast<MemEvent*>(mshr->getFlush()));
+    }
+
+    flush_state_ = FlushState::Ready;
+    return true;
 }
 
 bool DirectoryController::handleAckSnapshot(MemEvent * event, bool inMSHR) {

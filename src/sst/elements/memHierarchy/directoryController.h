@@ -115,6 +115,7 @@ public:
             {"FlushLineInv_recv",   "Event received: FlushLineInv (flush and invalidate)", "count", 2},
             {"FlushAll_recv",       "Event received: FlushAll (full cache flush)", "count", 2},
             {"ForwardSnapshot_recv", "Event received: ForwardSnapshot", "count", 2},
+            {"SnapshotAllResp_recv", "Event received: SnapshotAllResp", "count", 2},
             {"FlushLineResp_recv",  "Event received: FlushLineResp (response to FlushLine/Inv)", "count", 2},
             {"NACK_recv",           "Event received: NACK", "count", 2},
             {"GetS_uncache_recv",   "Noncacheable Event: GetS received", "count", 4},
@@ -276,6 +277,7 @@ public:
     bool handleGetXResp(MemEvent* event, bool inMSHR);
     bool handleWriteResp(MemEvent* event, bool inMSHR);
     bool handleFlushLineResp(MemEvent* event, bool inMSHR);
+    bool handleSnapshotAllResp(MemEvent* event, bool inMSHR);
     bool handleAckSnapshot(MemEvent* event, bool inMSHR);
     bool handleAckFlush(MemEvent* event, bool inMSHR);
     bool handleAckPut(MemEvent* event, bool inMSHR);
