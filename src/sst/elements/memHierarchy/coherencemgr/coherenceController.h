@@ -66,6 +66,7 @@ public:
     virtual bool handleFlushLineInv(MemEvent * event, bool in_mshr);
     virtual bool handleFlushAll(MemEvent * event, bool in_mshr);
     virtual bool handleSnapshotAll(MemEvent * event, bool in_mshr);
+    virtual bool handleForwardSnapshot(MemEvent * event, bool in_mshr);
     virtual bool handleForwardFlush(MemEvent * event, bool in_mshr);
     virtual bool handleFetch(MemEvent * event, bool in_mshr);
     virtual bool handleInv(MemEvent * event, bool in_mshr);
@@ -79,6 +80,7 @@ public:
     virtual bool handleFlushAllResp(MemEvent * event, bool in_mshr);
     virtual bool handleAckPut(MemEvent * event, bool in_mshr);
     virtual bool handleAckInv(MemEvent * event, bool in_mshr);
+    virtual bool handleAckSnapshot(MemEvent * event, bool in_mshr);
     virtual bool handleAckFlush(MemEvent * event, bool in_mshr);
     virtual bool handleUnblockFlush(MemEvent * event, bool in_mshr);
     virtual bool handleFetchResp(MemEvent * event, bool in_mshr);

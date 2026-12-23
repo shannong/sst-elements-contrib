@@ -296,6 +296,9 @@ bool Cache::processEvent(MemEventBase* ev, bool retry) {
         case Command::SnapshotAll:
             accepted = coherenceMgr_->handleSnapshotAll(event, retry);
             break;
+        case Command::ForwardSnapshot:
+            accepted = coherenceMgr_->handleForwardSnapshot(event, retry);
+            break;
         case Command::GetSResp:
             accepted = coherenceMgr_->handleGetSResp(event, retry);
             break;
@@ -349,6 +352,9 @@ bool Cache::processEvent(MemEventBase* ev, bool retry) {
             break;
         case Command::AckPut:
             accepted = coherenceMgr_->handleAckPut(event, retry);
+            break;
+        case Command::AckSnapshot:
+            accepted = coherenceMgr_->handleAckSnapshot(event, retry);
             break;
         case Command::ForwardFlush:
             accepted = coherenceMgr_->handleForwardFlush(event, retry);

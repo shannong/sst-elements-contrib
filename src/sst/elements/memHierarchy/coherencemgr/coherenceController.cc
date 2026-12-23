@@ -237,6 +237,12 @@ bool CoherenceController::handleSnapshotAll(MemEvent* event, bool in_mshr) {
     return true;
 }
 
+bool CoherenceController::handleForwardSnapshot(MemEvent* event, bool in_mshr) {
+    debug_->fatal(CALL_INFO, -1, "%s, Error: ForwardSnapshot events are not handled by this coherence manager. Event: %s. Time: %" PRIu64 "ns.\n",
+            getName().c_str(), event->getVerboseString().c_str(), getCurrentSimTimeNano());
+    return false;
+}
+
 bool CoherenceController::handleForwardFlush(MemEvent* event, bool in_mshr) {
     debug_->fatal(CALL_INFO, -1, "%s, Error: ForwardFlush events are not handled by this coherence manager. Event: %s. Time: %" PRIu64 "ns.\n",
             getName().c_str(), event->getVerboseString().c_str(), getCurrentSimTimeNano());
@@ -293,6 +299,12 @@ bool CoherenceController::handleFlushLineResp(MemEvent* event, bool in_mshr) {
 
 bool CoherenceController::handleFlushAllResp(MemEvent* event, bool in_mshr) {
     debug_->fatal(CALL_INFO, -1, "%s, Error: FlushAllResp events are not handled by this coherence manager. Event: %s. Time: %" PRIu64 "ns.\n",
+            getName().c_str(), event->getVerboseString().c_str(), getCurrentSimTimeNano());
+    return false;
+}
+
+bool CoherenceController::handleAckSnapshot(MemEvent* event, bool in_mshr) {
+    debug_->fatal(CALL_INFO, -1, "%s, Error: AckSnapshot events are not handled by this coherence manager. Event: %s. Time: %" PRIu64 "ns.\n",
             getName().c_str(), event->getVerboseString().c_str(), getCurrentSimTimeNano());
     return false;
 }
