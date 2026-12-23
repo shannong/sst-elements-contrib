@@ -291,10 +291,6 @@ memCtrlParams = {
       "snapshotIndex" : snapshotIndex,
       "snapshot" : snapshot
 }
-if snapshot == "save":
-    memCtrlParams["backing_out_file"] = snapshotDir + "/" + "memory.out"
-elif snapshot == "load":
-    memCtrlParams["backing_in_file"] = snapshotDir + "/" + "memory.out"
 
 memParams = {
       "mem_size" : "4GiB",
