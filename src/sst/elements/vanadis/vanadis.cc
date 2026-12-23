@@ -1383,49 +1383,6 @@ VanadisCore::tick(SST::Cycle_t cycle)
     ins_retired_this_cycle = 0;
     ins_decoded_this_cycle = 0;
 
-
-    if ( UNLIKELY( nullptr != m_snapshotting ) ) {
-        bool should_process = false;
-        for ( uint32_t i = 0; i < hw_threads; ++i ) {
-            should_process = should_process | ! halted_masks[i];
-        }
-        // if all threads have halted
-        if ( ! should_process ) {
-            lsq->tick((uint64_t)cycle);
-            #ifdef VANADIS_BUILD_DEBUG
-            output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT, "snapshotting store=%zu load=%zu\n", lsq->storeSize(), lsq->loadSize());
-            #endif
-            if ( 0 == lsq->storeSize() && 0 == lsq->loadSize() ) {
-                #ifdef VANADIS_BUILD_DEBUG
-                output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"snapshot core %d all threads have halted\n",core_id);
-                #endif
-
-                // Write core register snapshot inline
-                assert( ! m_snapshotDir.empty() );
-                std::string snapDir = m_snapshotDir + "/snap_" + std::to_string(m_snapshotCount);
-                mkdir(snapDir.c_str(), 0755);
-                std::string filename = snapDir + "/" + getName();
-                FILE* fp = fopen(filename.c_str(), "w+");
-                assert(fp);
-                output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,
-                    "Snapshot component `%s` %s\n", getName().c_str(), filename.c_str());
-                snapshot(fp);
-                fclose(fp);
-
-                VanadisSnapshottResp* resp = new VanadisSnapshottResp( core_id );
-                os_link->send( resp );
-
-                // Clear snapshot state and resume threads
-                delete[] m_snapshotting;
-                m_snapshotting = nullptr;
-                for ( uint32_t i = 0; i < hw_threads; ++i ) {
-                    halted_masks[i] = false;
-                }
-                m_snapshotCount++;
-            }
-        }
-    }
-
     #ifdef VANADIS_BUILD_DEBUG
     if(output_verbosity >= 2)
     {
@@ -1503,6 +1460,41 @@ VanadisCore::tick(SST::Cycle_t cycle)
 
     // Record how many instructions we retired this cycle
     stat_ins_retired->addData(ins_retired_this_cycle);
+
+    if ( UNLIKELY( nullptr != m_snapshotting ) ) {
+        bool should_process = false;
+        for ( uint32_t i = 0; i < hw_threads; ++i ) {
+            should_process = should_process | ! halted_masks[i];
+        }
+        // if all threads have halted, snapshot after retire has committed
+        // architectural state for the snapshot syscall
+        if ( ! should_process ) {
+            lsq->tick((uint64_t)cycle);
+            #ifdef VANADIS_BUILD_DEBUG
+            output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT, "snapshotting store=%zu load=%zu\n", lsq->storeSize(), lsq->loadSize());
+            #endif
+            if ( 0 == lsq->storeSize() && 0 == lsq->loadSize() ) {
+                #ifdef VANADIS_BUILD_DEBUG
+                output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"snapshot core %d all threads have halted\n",core_id);
+                #endif
+
+                // Write core register snapshot inline
+                assert( ! m_snapshotDir.empty() );
+                std::string snapDir = m_snapshotDir + "/snap_" + std::to_string(m_snapshotCount);
+                mkdir(snapDir.c_str(), 0755);
+                std::string filename = snapDir + "/" + getName();
+                FILE* fp = fopen(filename.c_str(), "w+");
+                assert(fp);
+                output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,
+                    "Snapshot component `%s` %s\n", getName().c_str(), filename.c_str());
+                snapshot(fp);
+                fclose(fp);
+
+                VanadisSnapshottResp* resp = new VanadisSnapshottResp( core_id );
+                os_link->send( resp );
+            }
+        }
+    }
 
     // Execute
     // //////////////////////////////////////////////////////////////////////////
@@ -2335,7 +2327,30 @@ void VanadisCore::recvOSEvent(SST::Event* ev) {
 
         m_snapshotting[req->hwThread] = true;
     } else { // Case 9
+
+    VanadisSnapshotResumeReq* req = dynamic_cast<VanadisSnapshotResumeReq*>(ev);
+    if ( nullptr != req ) {
+        if ( req->coreId != static_cast<int>(core_id) ) {
+            output->fatal(CALL_INFO, -1,
+                "received snapshot resume for core=%d on core=%" PRIu32 "\n",
+                req->coreId, core_id);
+        }
+
+        if ( nullptr == m_snapshotting ) {
+            output->fatal(CALL_INFO, -1,
+                "received snapshot resume for core=%" PRIu32 " but no snapshot is pending\n",
+                core_id);
+        }
+
+        delete[] m_snapshotting;
+        m_snapshotting = nullptr;
+        for ( uint32_t i = 0; i < hw_threads; ++i ) {
+            halted_masks[i] = false;
+        }
+        m_snapshotCount++;
+    } else { // Case 10
         assert(0);
+    } // Case 10
     } // Case 9
     } // Case 8
     } // Case 7

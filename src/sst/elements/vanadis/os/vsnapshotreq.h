@@ -51,6 +51,10 @@ public:
 
     ~VanadisSnapshottResp() {}
 
+     int getCoreId( )
+     {
+       return coreId;
+     }
 private:
     void serialize_order(SST::Core::Serialization::serializer& ser) override {
         Event::serialize_order(ser);
@@ -60,6 +64,26 @@ private:
     ImplementSerializable(SST::Vanadis::VanadisSnapshottResp);
 
     int coreId;
+};
+
+class VanadisSnapshotResumeReq : public SST::Event {
+public:
+    VanadisSnapshotResumeReq() : SST::Event(), coreId(-1), snapshotSeq(0) { }
+    VanadisSnapshotResumeReq(int coreId, uint32_t snapshotSeq) : SST::Event(), coreId(coreId), snapshotSeq(snapshotSeq) { }
+
+    ~VanadisSnapshotResumeReq() {}
+
+    int coreId;
+    uint32_t snapshotSeq;
+
+private:
+    void serialize_order(SST::Core::Serialization::serializer& ser) override {
+        Event::serialize_order(ser);
+        SST_SER(coreId);
+        SST_SER(snapshotSeq);
+    }
+
+    ImplementSerializable(SST::Vanadis::VanadisSnapshotResumeReq);
 };
 
 } // namespace Vanadis

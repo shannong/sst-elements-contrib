@@ -506,6 +506,14 @@ void VanadisNodeOSComponent::handleIncomingMemoryCallback(StandardMem::Request* 
                 "snapshot completion from memory hierarchy for seq=%" PRIu32 "\n",
                 snapData->getSeqNum());
             snapshot_count_++;
+            if (pending_snapshot_core_ < 0) {
+                output_->fatal(CALL_INFO, -1,
+                    "snapshot completion received for seq=%" PRIu32 " but no pending snapshot core is recorded\n",
+                    snapData->getSeqNum());
+            }
+            core_links_.at(pending_snapshot_core_)->send(
+                new VanadisSnapshotResumeReq(pending_snapshot_core_, snapData->getSeqNum()));
+            pending_snapshot_core_ = -1;
             delete ev;
             return;
         }
@@ -638,6 +646,7 @@ VanadisNodeOSComponent::handleIncomingSyscallEvent(SST::Event* ev) {
             VanadisSnapshottResp* resp = dynamic_cast< VanadisSnapshottResp*>(ev);
             if ( nullptr != resp ) {
                 output_->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"snapshot response from core\n");
+                pending_snapshot_core_ = resp->getCoreId();
 
                 // Write OS state into snap_N/ subdirectory
                 std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(snapshot_count_);

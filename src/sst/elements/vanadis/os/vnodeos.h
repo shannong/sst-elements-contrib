@@ -432,6 +432,7 @@ private:
     void snapshot( std::string dir );
     int snapshotLoad( std::string dir );
     uint32_t snapshot_count_ = 0;
+    int pending_snapshot_core_ = -1;
 };
 
 } // namespace Vanadis
