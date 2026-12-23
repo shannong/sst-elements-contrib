@@ -16,11 +16,12 @@
 #include <sst/core/sst_config.h>
 #include "directoryController.h"
 
-
 #include <sst/core/params.h>
 #include <sys/stat.h>
 
+#include "memEventCustom.h"
 #include "memNIC.h"
+#include "snapshotCustomData.h"
 
 /* Debug macros included from util.h */
 
@@ -384,6 +385,56 @@ void DirectoryController::handlePacket(SST::Event *event){
     evb->setDeliveryTime(getCurrentSimTimeNano());
     if (!clockOn) {
         turnClockOn();
+    }
+
+    if (evb->getCmd() == Command::CustomReq) {
+        CustomMemEvent* cme = dynamic_cast<CustomMemEvent*>(evb);
+        if (cme) {
+            SnapshotCustomData* snapData = dynamic_cast<SnapshotCustomData*>(cme->getCustomData());
+            if (snapData) {
+                uint32_t seq = snapData->getSeqNum();
+
+                if (!snapshot_dir_.empty()) {
+                    std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(seq);
+                    mkdir(snapDir.c_str(), 0755);
+                    std::string filename = snapDir + "/" + getName();
+                    FILE* fp = fopen(filename.c_str(), "w");
+                    if (!fp) {
+                        out.fatal(CALL_INFO, -1, "Failed to open directory snapshot file: %s\n", filename.c_str());
+                    }
+                    fprintf(fp, "# Directory Snapshot: %s\n", getName().c_str());
+                    size_t count = 0;
+                    for (auto& kv : directory) {
+                        if (kv.second->getState() != I) count++;
+                    }
+                    fprintf(fp, "num_entries: %zu\n", count);
+                    for (auto& kv : directory) {
+                        DirEntry* de = kv.second;
+                        if (de->getState() == I) continue;
+                        fprintf(fp, "entry: 0x%" PRIx64 " %s\n",
+                            (uint64_t)de->getBaseAddr(), StateString[de->getState()]);
+                        fprintf(fp, "owner: %s\n", de->hasOwner() ? de->getOwner().c_str() : "");
+                        std::set<std::string>* sharers = de->getSharers();
+                        fprintf(fp, "sharers: %zu", sharers->size());
+                        for (auto& shr : *sharers) {
+                            fprintf(fp, " %s", shr.c_str());
+                        }
+                        fprintf(fp, "\n");
+                    }
+                    fclose(fp);
+                }
+
+                MemEvent* forward = new MemEvent(getName(), Command::SnapshotAll);
+                forward->setAddr(seq);
+                forward->setBaseAddr(seq);
+                forward->setSrc(getName());
+                forward->setFlag(MemEventBase::F_NORESPONSE);
+                forwardByAddress(forward, timestamp + 1);
+
+                delete evb;
+                return;
+            }
+        }
     }
 
     /* Forward events that we don't handle */
