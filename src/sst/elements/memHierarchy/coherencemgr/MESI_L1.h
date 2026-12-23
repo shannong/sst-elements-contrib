@@ -195,6 +195,7 @@ public:
     bool handleFlushLine(MemEvent * event, bool in_mshr) override;
     bool handleFlushLineInv(MemEvent * event, bool in_mshr) override;
     bool handleFlushAll(MemEvent * event, bool in_mshr) override;
+    bool handleForwardSnapshot(MemEvent * event, bool in_mshr) override;
     bool handleForwardFlush(MemEvent * event, bool in_mshr) override;
     bool handleFetch(MemEvent * event, bool in_mshr) override;
     bool handleInv(MemEvent * event, bool in_mshr) override;
@@ -205,6 +206,7 @@ public:
     bool handleGetXResp(MemEvent * event, bool in_mshr) override;
     bool handleFlushLineResp(MemEvent * event, bool in_mshr) override;
     bool handleFlushAllResp(MemEvent * event, bool in_mshr) override;
+    bool handleAckSnapshot(MemEvent * event, bool in_mshr) override;
     bool handleUnblockFlush(MemEvent * event, bool in_mshr) override;
     bool handleAckPut(MemEvent * event, bool in_mshr) override;
     bool handleNULLCMD(MemEvent * event, bool in_mshr) override;
@@ -310,4 +312,3 @@ private:
 
 
 #endif
-

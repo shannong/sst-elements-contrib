@@ -14,6 +14,7 @@
 // distribution.
 
 #include <sst_config.h>
+#include <sys/stat.h>
 #include <vector>
 #include "coherencemgr/MESI_L1.h"
 
@@ -1435,6 +1436,25 @@ bool MESIL1::handleFlushAllResp(MemEvent * event, bool in_mshr) {
     return true;
 }
 
+bool MESIL1::handleForwardSnapshot(MemEvent * event, bool in_mshr) {
+    if (!snapshot_dir_.empty()) {
+        std::string snapDir = snapshot_dir_ + "/snap_" + std::to_string(event->getAddr());
+        mkdir(snapDir.c_str(), 0755);
+        snapshotCache(snapDir, cachename_);
+    }
+
+    MemEvent* ack = event->makeResponse(Command::AckSnapshot);
+    forwardByDestination(ack, timestamp_ + 1);
+    delete event;
+    return true;
+}
+
+bool MESIL1::handleAckSnapshot(MemEvent * event, bool in_mshr) {
+    debug_->fatal(CALL_INFO, -1, "%s, Error: Received AckSnapshot in leaf L1. Event: %s. Time: %" PRIu64 "ns\n",
+            getName().c_str(), event->getVerboseString().c_str(), getCurrentSimTimeNano());
+    return false;
+}
+
 
 bool MESIL1::handleAckPut(MemEvent * event, bool in_mshr) {
     Addr addr = event->getBaseAddr();
@@ -2083,6 +2103,7 @@ std::set<Command> MESIL1::getValidReceiveEvents() {
     cmds.insert(Command::FlushLine);
     cmds.insert(Command::FlushLineInv);
     cmds.insert(Command::FlushAll);
+    cmds.insert(Command::ForwardSnapshot);
     cmds.insert(Command::ForwardFlush);
     cmds.insert(Command::Inv);
     cmds.insert(Command::ForceInv);
@@ -2094,6 +2115,7 @@ std::set<Command> MESIL1::getValidReceiveEvents() {
     cmds.insert(Command::GetXResp);
     cmds.insert(Command::FlushLineResp);
     cmds.insert(Command::FlushAllResp);
+    cmds.insert(Command::AckSnapshot);
     cmds.insert(Command::UnblockFlush);
     cmds.insert(Command::AckPut);
     cmds.insert(Command::NACK );
