@@ -2563,20 +2563,20 @@ VanadisCore::snapshotLoad(FILE* fp)
             output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"tlsPtr: %" PRIx64 "\n", value);
             thr_decoder->setThreadLocalStoragePointer( value );
 
-            for ( auto i = 0; i < 35; i++ ) {
+            for ( int i = 0; i < isa_table->getNumIntRegs(); i++ ) {
                 int reg;
                 assert( 3 == fscanf(fp,"%s %d %" PRIx64 "\n",str1,&reg,&value) );
                 output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"INT %d %" PRIx64 "\n",reg,value);
-                reg_file->setIntReg<uint64_t>(isa_table->getIntPhysReg(i), value);
+                reg_file->setIntReg<uint64_t>(isa_table->getIntPhysReg(reg), value);
             }
-            for ( int i = 0; i < 32; i++ ) {
+            for ( int i = 0; i < isa_table->getNumFpRegs(); i++ ) {
                 int reg;
                 assert( 3 == fscanf(fp,"%s %d %" PRIx64 "\n",str1,&reg,&value) );
                 output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"FP %d %" PRIx64 "\n",reg,value);
                 if ( VANADIS_REGISTER_MODE_FP32 == thr_decoder->getFPRegisterMode() ) {
-                    reg_file->setFPReg<uint32_t>(isa_table->getFPPhysReg(i), value);
+                    reg_file->setFPReg<uint32_t>(isa_table->getFPPhysReg(reg), value);
                 } else {
-                    reg_file->setFPReg<uint64_t>(isa_table->getFPPhysReg(i), value);
+                    reg_file->setFPReg<uint64_t>(isa_table->getFPPhysReg(reg), value);
                 }
             }
 
