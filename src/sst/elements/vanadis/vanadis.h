@@ -360,6 +360,7 @@ private:
     SST::Link* os_link = nullptr;
 
     bool* m_snapshotting = nullptr;
+    bool m_snapshotSaved = false;
     std::string m_snapshotDir;
     uint32_t m_snapshotIndex = 0;
     enum { NO_SNAPSHOT, SNAPSHOT_LOAD, SNAPSHOT_SAVE } m_snapshot;

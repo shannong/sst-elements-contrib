@@ -1473,7 +1473,7 @@ VanadisCore::tick(SST::Cycle_t cycle)
             #ifdef VANADIS_BUILD_DEBUG
             output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT, "snapshotting store=%zu load=%zu\n", lsq->storeSize(), lsq->loadSize());
             #endif
-            if ( 0 == lsq->storeSize() && 0 == lsq->loadSize() ) {
+            if ( !m_snapshotSaved && 0 == lsq->storeSize() && 0 == lsq->loadSize() ) {
                 #ifdef VANADIS_BUILD_DEBUG
                 output->verbose(CALL_INFO, 0, VANADIS_DBG_SNAPSHOT,"snapshot core %d all threads have halted\n",core_id);
                 #endif
@@ -1492,7 +1492,10 @@ VanadisCore::tick(SST::Cycle_t cycle)
 
                 VanadisSnapshottResp* resp = new VanadisSnapshottResp( core_id );
                 os_link->send( resp );
+                m_snapshotSaved = true;
             }
+
+            return false;
         }
     }
 
@@ -2326,6 +2329,7 @@ void VanadisCore::recvOSEvent(SST::Event* ev) {
         }
 
         m_snapshotting[req->hwThread] = true;
+        m_snapshotSaved = false;
     } else { // Case 9
 
     VanadisSnapshotResumeReq* req = dynamic_cast<VanadisSnapshotResumeReq*>(ev);
@@ -2344,6 +2348,7 @@ void VanadisCore::recvOSEvent(SST::Event* ev) {
 
         delete[] m_snapshotting;
         m_snapshotting = nullptr;
+        m_snapshotSaved = false;
         for ( uint32_t i = 0; i < hw_threads; ++i ) {
             halted_masks[i] = false;
         }
